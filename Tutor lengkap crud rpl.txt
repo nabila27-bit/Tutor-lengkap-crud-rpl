@@ -1,0 +1,296 @@
+1. composer create-project laravel/laravel:^12.0 afin
+2. cd afin
+3. composer require laravel/breeze --dev
+4. php artisan breeze:install
+5. npm install
+6. npm run build
+7. .env
+8. migrations/user_table
+  $table->enum('role', ['admin', 'guru', 'siswa'])->default('siswa');
+9. php artisan migrate
+10. model user = 'role'
+11. register =  'role' => 'siswa',
+12. web.php 
+<?php
+
+use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\AdminUserController;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Http\Request;
+
+Route::get('/', function () {
+    return view('welcome');
+});
+
+// Redirect dashboard berdasarkan role
+Route::get('/dashboard', function () {
+    $user = Auth::user();
+
+    if ($user->role === 'admin') return redirect()->route('admin.dashboard');
+    if ($user->role === 'guru') return redirect()->route('guru.dashboard');
+    return redirect()->route('siswa.dashboard');
+
+})->middleware('auth')->name('dashboard');
+
+Route::middleware('auth')->group(function () {
+
+    // Dashboard Admin (proteksi role)
+    Route::get('/admin/dashboard', function () {
+        if (Auth::user()->role !== 'admin') abort(403);
+        return app(AdminUserController::class)->index();
+    })->name('admin.dashboard');
+
+    // CRUD User (hanya admin)
+    Route::post('/admin/users', function (Request $request) {
+        if (Auth::user()->role !== 'admin') abort(403);
+        return app(AdminUserController::class)->store($request);
+    });
+
+    Route::post('/admin/users/update/{id}', function (Request $request, $id) {
+        if (Auth::user()->role !== 'admin') abort(403);
+        return app(AdminUserController::class)->update($request, $id);
+    });
+
+    Route::get('/admin/users/delete/{id}', function ($id) {
+        if (Auth::user()->role !== 'admin') abort(403);
+        return app(AdminUserController::class)->delete($id);
+    });
+
+    // Dashboard Guru (proteksi role)
+    Route::get('/guru/dashboard', function () {
+        if (Auth::user()->role !== 'guru') abort(403);
+        return view('dashboard.guru');
+    })->name('guru.dashboard');
+
+    // Dashboard Siswa (proteksi role)
+    Route::get('/siswa/dashboard', function () {
+        if (Auth::user()->role !== 'siswa') abort(403);
+        return view('dashboard.siswa');
+    })->name('siswa.dashboard');
+
+    // Profile (bisa diakses semua user)
+    Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
+    Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+});
+
+require __DIR__.'/auth.php';
+
+13. buat view di resource/views/dashboard/  (3 file admin.blade.php,guru.blade.php,siswa.blade.php)
+14. salin isi kode dashboard.php default
+    untuk coding admin.blade.php 
+<x-app-layout>
+    <x-slot name="header">
+        <h2 class="font-semibold text-2xl text-gray-900 leading-tight">
+            Dashboard Admin
+        </h2>
+    </x-slot>
+
+    <div class="py-10 bg-gray-100 min-h-screen">
+        <div class="max-w-7xl mx-auto sm:px-6 lg:px-8">
+
+            {{-- ========================== --}}
+            {{-- FORM TAMBAH USER --}}
+            {{-- ========================== --}}
+            <div class="bg-white p-6 rounded-xl shadow-lg mb-8">
+                <h3 class="text-xl font-semibold mb-4 text-gray-700">Tambah User</h3>
+
+                <form method="POST" action="/admin/users" class="flex flex-wrap gap-3">
+                    @csrf
+
+                    <input type="text" name="name" placeholder="Nama" required
+                        class="border rounded-lg px-3 py-2 shadow-sm w-full sm:w-auto focus:ring focus:ring-blue-200">
+
+                    <input type="email" name="email" placeholder="Email" required
+                        class="border rounded-lg px-3 py-2 shadow-sm w-full sm:w-auto focus:ring focus:ring-blue-200">
+
+                    <input type="password" name="password" placeholder="Password" required
+                        class="border rounded-lg px-3 py-2 shadow-sm w-full sm:w-auto focus:ring focus:ring-blue-200">
+
+                    {{-- ROLE - Kapital --}}
+                    <select name="role"
+                        class="border rounded-lg px-3 py-2 shadow-sm w-full sm:w-auto focus:ring focus:ring-blue-200">
+                        <option value="admin">Admin</option>
+                        <option value="guru">Guru</option>
+                        <option value="siswa">Siswa</option>
+                    </select>
+
+                    <button type="submit"
+                        class="bg-blue-600 hover:bg-blue-700 text-black px-6 py-2 rounded-lg shadow font-semibold">
+                        Tambah
+                    </button>
+                </form>
+            </div>
+
+            {{-- ========================== --}}
+            {{-- TABEL USER --}}
+            {{-- ========================== --}}
+            <div class="bg-white shadow-md rounded-xl p-6">
+                <h3 class="text-xl font-bold mb-4 text-gray-800">Daftar User</h3>
+
+                <div class="overflow-x-auto">
+                    <table class="min-w-full border border-gray-300 rounded-lg overflow-hidden text-base">
+                        <thead class="bg-gray-200">
+                            <tr>
+                                <th class="border px-4 py-3 text-left font-semibold text-lg">No</th>
+                                <th class="border px-4 py-3 text-left font-semibold text-lg">Nama</th>
+                                <th class="border px-4 py-3 text-left font-semibold text-lg">Email</th>
+                                <th class="border px-4 py-3 text-left font-semibold text-lg">Role</th>
+                                <th class="border px-4 py-3 text-center font-semibold text-lg">Aksi</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+                            @foreach($users as $u)
+                            <tr class="hover:bg-gray-50 transition">
+                                <form method="POST" action="/admin/users/update/{{ $u->id }}">
+                                    @csrf
+
+                                    {{-- NO OTOMATIS --}}
+                                    <td class="border px-4 py-3 text-lg font-semibold w-20">
+                                        {{ ($users->currentPage() - 1) * $users->perPage() + $loop->iteration }}
+                                    </td>
+
+                                    <td class="border px-4 py-3">
+                                        <input name="name" value="{{ $u->name }}"
+                                            class="border rounded-lg px-3 py-2 w-full shadow focus:ring focus:ring-blue-200 text-base" />
+                                    </td>
+
+                                    <td class="border px-4 py-3">
+                                        <input name="email" value="{{ $u->email }}"
+                                            class="border rounded-lg px-3 py-2 w-full shadow focus:ring focus:ring-blue-200 text-base" />
+                                    </td>
+
+                                    {{-- ROLE LEBIH LEBAR --}}
+                                    <td class="border px-4 py-3 min-w-[180px]">
+                                        <select name="role"
+                                            class="border rounded-lg px-3 py-2 w-full shadow focus:ring focus:ring-blue-200 text-base min-w-[160px]">
+                                            <option value="admin" {{ $u->role=='admin'?'selected':'' }}>Admin</option>
+                                            <option value="guru" {{ $u->role=='guru'?'selected':'' }}>Guru</option>
+                                            <option value="siswa" {{ $u->role=='siswa'?'selected':'' }}>Siswa</option>
+                                        </select>
+                                    </td>
+
+                                    <td class="border px-4 py-3 text-center">
+                                        <button
+                                            class="bg-green-600 hover:bg-green-700 text-black px-4 py-2 rounded-lg shadow text-base mb-1">
+                                            Update
+                                        </button>
+
+                                        <a href="/admin/users/delete/{{ $u->id }}"
+                                            class="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg shadow inline-block text-base">
+                                            Hapus
+                                        </a>
+                                    </td>
+                                </form>
+                            </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+
+                {{-- Pagination --}}
+                <div class="mt-4">
+                    {{ $users->links() }}
+                </div>
+            </div>
+
+        </div>
+    </div>
+</x-app-layout>
+
+
+
+15. php artisan make:controller AdminUserController --resource
+<?php
+
+namespace App\Http\Controllers;
+
+use Illuminate\Http\Request;
+use App\Models\User;
+use Illuminate\Auth\Events\Registered;
+
+class AdminUserController extends Controller
+{
+    // Tampilkan dashboard + user
+    public function index() {
+        $users = User::paginate(5);
+        return view('dashboard.admin', compact('users'));
+    }
+
+    // Tambah user baru
+    public function store(Request $r) {
+        User::create([
+            'name' => $r->name,
+            'email' => $r->email,
+            'password' => bcrypt($r->password),
+            'role' => $r->role,
+        ]);
+        return back();
+    }
+
+    // Update user
+    public function update(Request $r, $id) {
+        User::where('id', $id)->update([
+            'name' => $r->name,
+            'email' => $r->email,
+            'role' => $r->role,
+        ]);
+        return back();
+    }
+
+    // Hapus user
+    public function delete($id) {
+        User::where('id', $id)->delete();
+        return back();
+    }
+}
+
+
+
+16. buat folder resources/views/errors/403.blade.php
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <title>Akses Ditolak</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f9fafb;
+            color: #333;
+            text-align: center;
+            padding: 50px;
+        }
+        h1 {
+            font-size: 48px;
+            margin-bottom: 10px;
+            color: #e53e3e; /* merah */
+        }
+        p {
+            font-size: 20px;
+            margin-bottom: 20px;
+        }
+        a {
+            display: inline-block;
+            padding: 10px 20px;
+            background-color: #3182ce; /* biru */
+            color: white;
+            text-decoration: none;
+            border-radius: 5px;
+        }
+        a:hover {
+            background-color: #2b6cb0;
+        }
+    </style>
+</head>
+<body>
+    <h1>Akses Ditolak</h1>
+    <p>Maaf, Anda tidak memiliki izin untuk mengakses halaman ini.</p>
+    <a href="{{ url('/') }}">Kembali ke Beranda</a>
+</body>
+</html>
+
+17. npm run build
+18. php artisan serve
